@@ -1,5 +1,9 @@
 # Product Requirements Document (PRD)
-# ระบบจัดการคำสั่งซื้อ Order Management System (OMS)
+# ระบบจัดการคลังสินค้าและคำสั่งซื้อ — Order Management System (OMS)
+
+**เวอร์ชัน:** 1.0  
+**จัดทำโดย:** SA & UX/UI Design Team  
+**วันที่:** 31 มีนาคม 2026
 
 ---
 
@@ -9,22 +13,30 @@
 |---|---|
 | ชื่อระบบ | Order Management System (OMS) |
 | ประเภท | Web Application (Server-Side Rendering) |
-| เทคโนโลยี | PHP 7.x, MySQL, HTML/CSS |
+| เทคโนโลยี | PHP 7.x, MySQL, HTML/CSS/JavaScript |
 | สถาปัตยกรรม | Monolithic — PHP รวม Logic + View ในไฟล์เดียวกัน ไม่แยก Frontend/Backend |
 | ข้อจำกัด | ไม่ใช้ Framework (Laravel/Symfony), ไม่ใช้ ORM, ไม่ใช้ Parameterized Query |
 | การจัดการ Session | PHP Native Session (`$_SESSION`) |
-| Deployment | Docker (php:7.4-apache + MySQL) |
+| Deployment | Docker (`php:7.4-apache` + `mysql:5.7` ผ่าน `docker-compose.yml`) |
+| ความปลอดภัย | ไม่สนใจเรื่องความปลอดภัยของ Code ในเฟสนี้ (รหัสผ่านเก็บ Plain Text, ไม่ใช้ Prepared Statement) |
 
 ---
 
 ## 2. Business Requirement
 
-บริษัทต้องการพัฒนาระบบ Web Application สำหรับจัดการคลังสินค้าและคำสั่งซื้อ (Order Management System) สำหรับร้านค้า E-commerce ขนาดเล็ก ระบบต้องรองรับ:
+บริษัทต้องการพัฒนาระบบ Backend สำหรับจัดการคลังสินค้าและคำสั่งซื้อ (Order Management System) สำหรับร้านค้า E-commerce ขนาดเล็กที่ต้องการความรวดเร็วและประสิทธิภาพสูง
+ระบบเป็น Web App แบบ Server-Side ไม่มีการแบ่ง Front/Back และยังไม่ต้องสนใจเรื่องความปลอดภัยของ Code
 
-- การจัดการบัญชีผู้ใช้ (Register / Login)
-- การแสดงรายการสินค้าพร้อมเลือกใส่ตะกร้า
-- การสร้าง/แก้ไข/ยืนยันคำสั่งซื้อ
-- หน้า Admin สำหรับจัดการและอัปเดตสถานะคำสั่งซื้อแบบ Bulk
+ระบบต้องรองรับฟังก์ชันหลักดังนี้:
+
+1. Seed Data สินค้าและสถานะอ้างอิงแบบ Auto
+2. ลงทะเบียนสร้างบัญชีผู้ใช้ (Create User Account)
+3. เข้าสู่ระบบ (User Login)
+4. Admin ค้นหาและดูรายการคำสั่งซื้อพร้อมรายละเอียด
+5. User เพิ่มคำสั่งซื้อสินค้า (Add Order)
+6. User แก้ไขคำสั่งซื้อ (Edit Order)
+7. User ยืนยันสั่งซื้อพร้อมกรอกที่อยู่จัดส่ง (Confirm Order)
+8. Admin อัปเดตสถานะคำสั่งซื้อแบบ Bulk (Bulk Update Status)
 
 ---
 
@@ -34,6 +46,8 @@
 |---|---|
 | **user** (ผู้ใช้ทั่วไป) | Register, Login, ดูสินค้า, สร้าง Order, แก้ไข Order, ยืนยัน Order, ดูคำสั่งซื้อของตัวเอง |
 | **admin** (ผู้ดูแลระบบ) | Login, ค้นหาคำสั่งซื้อ, ดูรายละเอียด Order, Bulk Update สถานะคำสั่งซื้อ |
+
+> **หมายเหตุ:** Admin ถูกสร้างผ่าน Seed Data หรือแก้ไข role ในฐานข้อมูลโดยตรง ไม่มีหน้า Register สำหรับ Admin
 
 ---
 
@@ -714,3 +728,107 @@ register.php ──→ register_action.php ──→ login.php
 | Error Handling | แสดง error เป็น HTML message ธรรมดา ไม่มี structured error handling |
 | Responsive | ไม่จำเป็นต้อง responsive — ออกแบบสำหรับ Desktop เป็นหลัก |
 | Docker | php:7.4-apache + mysql:5.7, expose port 8080:80 |
+
+---
+
+## 10. SQL Schema Script (Reference)
+
+```sql
+CREATE DATABASE IF NOT EXISTS oms_db CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
+USE oms_db;
+
+-- ตาราง Users
+CREATE TABLE IF NOT EXISTS Users (
+    user_id INT AUTO_INCREMENT PRIMARY KEY,
+    email VARCHAR(255) NOT NULL UNIQUE,
+    first_name VARCHAR(100) NOT NULL,
+    last_name VARCHAR(100) NOT NULL,
+    phone VARCHAR(20) NOT NULL,
+    password VARCHAR(255) NOT NULL,
+    role VARCHAR(20) DEFAULT 'user'
+);
+
+-- ตาราง Products
+CREATE TABLE IF NOT EXISTS Products (
+    product_number VARCHAR(50) PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    price DECIMAL(10,2) NOT NULL,
+    stock_quantity INT NOT NULL
+);
+
+-- ตาราง Status_Reference
+CREATE TABLE IF NOT EXISTS Status_Reference (
+    status_id INT AUTO_INCREMENT PRIMARY KEY,
+    status_name VARCHAR(100) NOT NULL UNIQUE
+);
+
+-- ตาราง Orders
+CREATE TABLE IF NOT EXISTS Orders (
+    order_number VARCHAR(50) PRIMARY KEY,
+    user_email VARCHAR(255) NOT NULL,
+    status_id INT NOT NULL,
+    shipping_address TEXT,
+    order_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_email) REFERENCES Users(email),
+    FOREIGN KEY (status_id) REFERENCES Status_Reference(status_id)
+);
+
+-- ตาราง Order_Details
+CREATE TABLE IF NOT EXISTS Order_Details (
+    detail_id INT AUTO_INCREMENT PRIMARY KEY,
+    order_number VARCHAR(50) NOT NULL,
+    product_number VARCHAR(50) NOT NULL,
+    quantity INT NOT NULL,
+    FOREIGN KEY (order_number) REFERENCES Orders(order_number),
+    FOREIGN KEY (product_number) REFERENCES Products(product_number)
+);
+```
+
+---
+
+## 11. Seed Data Script (Reference)
+
+```sql
+-- Seed Status_Reference
+INSERT INTO Status_Reference (status_id, status_name) VALUES
+(1, 'รอยืนยันคำสั่งซื้อ'),
+(2, 'ยืนยันคำสั่งซื้อ');
+
+-- Seed Products
+INSERT INTO Products (product_number, name, price, stock_quantity) VALUES
+('SKU-001', 'แล็ปท็อป Asus VivoBook 15', 18900.00, 13),
+('SKU-002', 'เมาส์ Logitech MX Master 3', 3200.00, 48),
+('SKU-003', 'คีย์บอร์ด Keychron K2 Wireless', 2800.00, 30),
+('SKU-004', 'จอมอนิเตอร์ Dell 24" FHD', 5500.00, 12),
+('SKU-005', 'หูฟัง Sony WH-1000XM5', 9800.00, 20),
+('SKU-006', 'เว็บแคม Logitech C920', 2100.00, 0),
+('SKU-007', 'SSD Samsung 1TB NVMe', 2900.00, 45),
+('SKU-008', 'กระเป๋าโน้ตบุ๊ค 15.6"', 850.00, 60);
+
+-- Seed Admin User (optional)
+INSERT INTO Users (email, first_name, last_name, phone, password, role) VALUES
+('admin@oms.com', 'Admin', 'OMS', '0800000000', 'admin1234', 'admin');
+```
+
+---
+
+## 12. ER Diagram
+
+```
+Users (1) ──────< Orders (1) ──────< Order_Details >────── Products
+   │                  │
+   │ PK: user_id      │ PK: order_number
+   │ UK: email ◄──────┘ FK: user_email → Users.email
+   │                     FK: status_id → Status_Reference.status_id
+   │
+   └── role: 'user' | 'admin'
+
+Status_Reference
+   │ PK: status_id
+   │ 1 = รอยืนยันคำสั่งซื้อ
+   │ 2 = ยืนยันคำสั่งซื้อ
+```
+
+---
+
+_END OF DOCUMENT_
